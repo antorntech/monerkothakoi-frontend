@@ -180,78 +180,117 @@ export default function App() {
     setShowEmojiPicker(false);
   };
 
+  const statusText =
+    status === "idle"
+      ? "বের হলেই সব হাওয়া • কোনো ডেটাবেজ নাই"
+      : status === "waiting"
+        ? "র‍্যান্ডম আড্ডাবাজ খুঁজছি..."
+        : status === "connected"
+          ? partnerTyping
+            ? "ওপাশে কিবোর্ড গরম হচ্ছে..."
+            : "একজন অচেনা মানুষের সাথে যুক্ত হয়েছেন"
+          : "সঙ্গী হাওয়া হয়ে গেছে!";
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-zinc-950 via-[#0d1020] to-zinc-950 text-zinc-100 flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-zinc-900/90 backdrop-blur-xl border border-indigo-500/20 rounded-2xl shadow-2xl shadow-indigo-950/40 overflow-hidden flex flex-col h-[86vh]">
+    <div className="min-h-[100dvh] bg-gradient-to-br from-zinc-950 via-[#0d1020] to-zinc-950 text-zinc-100 flex flex-col items-center justify-center p-0 sm:p-4 overflow-x-hidden">
+      <div className="w-full max-w-2xl bg-zinc-900/95 backdrop-blur-xl border-0 sm:border border-indigo-500/20 rounded-none sm:rounded-2xl shadow-2xl shadow-indigo-950/40 overflow-hidden flex flex-col h-[100dvh] sm:h-[86vh]">
         {/* Header + Live Online User Counter */}
-        <header className="px-5 py-4 bg-zinc-900/95 border-b border-zinc-800/90 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-indigo-500/15 text-cyan-400 border border-indigo-500/25 rounded-xl">
-              <Ghost size={24} />
+        <header className="px-3.5 py-3 sm:px-5 sm:py-4 bg-zinc-900/95 border-b border-zinc-800/90 flex flex-col gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2 bg-indigo-500/15 text-cyan-400 border border-indigo-500/25 rounded-xl shrink-0">
+                <Ghost size={20} className="sm:w-6 sm:h-6" />
+              </div>
+              <div className="min-w-0">
+                <img
+                  src="/logo.webp"
+                  alt="মনের কথা কই"
+                  className="h-6 sm:h-8 w-auto max-w-[150px] sm:max-w-none object-contain"
+                />
+                <p className="hidden sm:block text-xs text-zinc-400 truncate">
+                  {statusText}
+                </p>
+              </div>
             </div>
-            <div>
-              <img src="/logo.webp" alt="মনের কথা কই" className="h-8 w-auto" />
-              <p className="text-xs text-zinc-400">
-                {status === "idle" && "বের হলেই সব হাওয়া • কোনো ডেটাবেজ নাই"}
-                {status === "waiting" && "র‍্যান্ডম আড্ডাবাজ খুঁজছি..."}
-                {status === "connected" &&
-                  (partnerTyping
-                    ? "ওপাশে কিবোর্ড গরম হচ্ছে..."
-                    : "একজন অচেনা মানুষের সাথে যুক্ত হয়েছেন")}
-                {status === "disconnected" && "সঙ্গী হাওয়া হয়ে গেছে!"}
-              </p>
+
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div
+                title="এখন অনলাইনে আছেন"
+                className="flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[11px] sm:text-xs font-semibold rounded-full whitespace-nowrap"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                <Users size={13} className="shrink-0" />
+                <span>{onlineCount} জন লাইনে</span>
+              </div>
+
+              {status !== "idle" && (
+                <div className="hidden sm:flex items-center gap-2">
+                  <button
+                    onClick={handleFindPartner}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg transition cursor-pointer whitespace-nowrap"
+                  >
+                    <RefreshCw size={15} />
+                    পরেরজন
+                  </button>
+                  <button
+                    onClick={handleLeave}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-amber-600/80 text-zinc-200 text-sm font-medium rounded-lg transition cursor-pointer whitespace-nowrap"
+                  >
+                    <LogOut size={15} />
+                    পালাই
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div
-              title="এখন অনলাইনে আছেন"
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-semibold rounded-full"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <Users size={14} />
-              <span>{onlineCount} জন লাইনে</span>
-            </div>
-
+          {/* Mobile Status + Action Buttons */}
+          <div className="flex sm:hidden items-center justify-between gap-2 pt-0.5">
+            <p className="text-[11px] text-zinc-400 truncate min-w-0 flex-1">
+              {statusText}
+            </p>
             {status !== "idle" && (
-              <>
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   onClick={handleFindPartner}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg transition cursor-pointer"
+                  className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium rounded-lg transition cursor-pointer whitespace-nowrap"
                 >
-                  <RefreshCw size={15} />
+                  <RefreshCw size={13} />
                   পরেরজন
                 </button>
                 <button
                   onClick={handleLeave}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-amber-600/80 text-zinc-200 text-sm font-medium rounded-lg transition cursor-pointer"
+                  className="flex items-center gap-1 px-2.5 py-1 bg-zinc-800 hover:bg-amber-600/80 text-zinc-200 text-xs font-medium rounded-lg transition cursor-pointer whitespace-nowrap"
                 >
-                  <LogOut size={15} />
+                  <LogOut size={13} />
                   পালাই
                 </button>
-              </>
+              </div>
             )}
           </div>
         </header>
 
         {/* Chat Area */}
-        <main className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#0b0d17]/60">
+        <main className="flex-1 overflow-y-auto px-3.5 py-4 sm:p-5 space-y-3 bg-[#0b0d17]/60">
           {status === "idle" && (
-            <div className="h-full flex flex-col items-center justify-center text-center gap-4">
+            <div className="h-full flex flex-col items-center justify-center text-center gap-4 px-2">
               <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
-                <MessageSquare size={44} className="text-indigo-400" />
+                <MessageSquare
+                  size={40}
+                  className="text-indigo-400 sm:w-11 sm:h-11"
+                />
               </div>
               <div className="space-y-1">
-                <h2 className="text-xl font-semibold text-white">
+                <h2 className="text-lg sm:text-xl font-semibold text-white">
                   মনের কথা কই — কোনো সাক্ষী নাই!
                 </h2>
-                <p className="text-sm text-zinc-400 max-w-sm">
+                <p className="text-xs sm:text-sm text-zinc-400 max-w-sm">
                   ডেটাবেজ-এর বালাই নাই, ট্যাব কাটলেই সব চ্যাট রাম-এ উধাও।
                 </p>
               </div>
               <button
                 onClick={handleFindPartner}
-                className="mt-2 px-7 py-3 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-semibold rounded-xl shadow-lg shadow-indigo-600/25 transition cursor-pointer"
+                className="mt-2 px-6 py-2.5 sm:px-7 sm:py-3 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-sm sm:text-base font-semibold rounded-xl shadow-lg shadow-indigo-600/25 transition cursor-pointer"
               >
                 আড্ডা শুরু হোক
               </button>
@@ -259,10 +298,10 @@ export default function App() {
           )}
 
           {status === "waiting" && (
-            <div className="h-full flex flex-col items-center justify-center text-center gap-3">
+            <div className="h-full flex flex-col items-center justify-center text-center gap-3 px-4">
               <div className="w-10 h-10 border-4 border-indigo-500/30 border-t-cyan-400 rounded-full animate-spin" />
-              <p className="text-zinc-300 font-medium">
-                চায়ের কাপে চুমুক দাও, কাউকে ধরে আনছি...
+              <p className="text-sm sm:text-base text-zinc-300 font-medium">
+                চায়ের কাপে চুমুক দাও, কাউকে ধরে আনছি...
               </p>
             </div>
           )}
@@ -270,7 +309,7 @@ export default function App() {
           {(status === "connected" || status === "disconnected") && (
             <>
               {messages.length === 0 && status === "connected" && (
-                <div className="text-center text-sm text-zinc-500 my-10">
+                <div className="text-center text-xs sm:text-sm text-zinc-500 my-10">
                   কানেকশন পাক্কা! এবার মনের ঝাঁপি খোলো।
                 </div>
               )}
@@ -281,7 +320,7 @@ export default function App() {
                   className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"}`}
                 >
                   <div
-                    className={`max-w-[75%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words shadow-sm ${
+                    className={`max-w-[85%] sm:max-w-[75%] px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl text-sm leading-relaxed break-words shadow-sm ${
                       msg.sender === "me"
                         ? "bg-gradient-to-r from-indigo-600 to-indigo-500 text-white rounded-br-sm"
                         : "bg-zinc-800/90 border border-zinc-700/60 text-zinc-100 rounded-bl-sm"
@@ -303,9 +342,9 @@ export default function App() {
               )}
 
               {status === "disconnected" && (
-                <div className="text-center py-4">
-                  <span className="inline-block px-4 py-1.5 bg-zinc-800/90 border border-zinc-700/60 text-zinc-400 text-xs rounded-full">
-                    অচেনা মানুষটা পালিয়ে গেছে। নতুন কারও জন্য
+                <div className="text-center py-3">
+                  <span className="inline-block px-3.5 py-1.5 bg-zinc-800/90 border border-zinc-700/60 text-zinc-400 text-xs rounded-full">
+                    অচেনা মানুষটা পালিয়ে গেছে। নতুন কারও জন্য
                     &ldquo;পরেরজন&rdquo; চাপো।
                   </span>
                 </div>
@@ -316,9 +355,9 @@ export default function App() {
         </main>
 
         {/* Emoji Popover + Input */}
-        <div className="relative p-4 bg-zinc-900/95 border-t border-zinc-800/90">
+        <div className="relative p-3 sm:p-4 bg-zinc-900/95 border-t border-zinc-800/90 shrink-0">
           {showEmojiPicker && status === "connected" && (
-            <div className="mb-3 p-3 bg-zinc-950 border border-indigo-500/25 rounded-xl grid grid-cols-8 gap-1.5 shadow-xl">
+            <div className="mb-2.5 sm:mb-3 p-2.5 sm:p-3 bg-zinc-950 border border-indigo-500/25 rounded-xl grid grid-cols-6 sm:grid-cols-8 gap-1 sm:gap-1.5 shadow-xl max-h-44 overflow-y-auto">
               {EMOJIS.map((emoji) => (
                 <button
                   key={emoji}
@@ -332,12 +371,15 @@ export default function App() {
             </div>
           )}
 
-          <form onSubmit={handleSend} className="flex items-center gap-2">
+          <form
+            onSubmit={handleSend}
+            className="flex items-center gap-1.5 sm:gap-2"
+          >
             <button
               type="button"
               disabled={status !== "connected"}
               onClick={() => setShowEmojiPicker((prev) => !prev)}
-              className="p-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-amber-300 rounded-xl transition cursor-pointer"
+              className="p-2.5 sm:p-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-amber-300 rounded-xl transition cursor-pointer shrink-0"
               title="ইমোজি"
             >
               <Smile size={18} />
@@ -352,16 +394,16 @@ export default function App() {
               placeholder={
                 status === "connected"
                   ? "চাপাবাজি বা মনের কথা লেখো..."
-                  : "আগে কাউকে জুটিয়ে নাও..."
+                  : "আগে কাউকে জুটিয়ে নাও..."
               }
-              className="flex-1 bg-zinc-950 border border-zinc-800 focus:border-cyan-500/70 rounded-xl px-4 py-3 text-sm outline-none disabled:opacity-50 placeholder:text-zinc-500"
+              className="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 focus:border-cyan-500/70 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm outline-none disabled:opacity-50 placeholder:text-zinc-500"
             />
 
             <button
               type="submit"
               disabled={status !== "connected" || !input.trim()}
               title="পাঠাও"
-              className="p-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-zinc-800 disabled:text-zinc-600 text-white rounded-xl transition cursor-pointer"
+              className="p-2.5 sm:p-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-zinc-800 disabled:text-zinc-600 text-white rounded-xl transition cursor-pointer shrink-0"
             >
               <Send size={18} />
             </button>

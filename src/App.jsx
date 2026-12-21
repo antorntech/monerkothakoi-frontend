@@ -9,7 +9,6 @@ import {
   Users,
   Smile,
   Mic,
-  Square,
   Trash2,
 } from "lucide-react";
 
@@ -73,7 +72,6 @@ export default function App() {
   // Voice recording states
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSec, setRecordingSec] = useState(0);
-  const [voiceDraft, setVoiceDraft] = useState(null); // { audioUrl, mimeType, duration }
   const [micError, setMicError] = useState("");
 
   const [messages, setMessages] = useState(() => {
@@ -97,7 +95,7 @@ export default function App() {
   const chunksRef = useRef([]);
   const recordTimerRef = useRef(null);
   const recordingSecRef = useRef(0);
-  const discardRecordingRef = useRef(false);
+  const actionAfterStopRef = useRef("discard"); // "send" | "discard"
 
   useEffect(() => {
     statusRef.current = status;
@@ -114,13 +112,12 @@ export default function App() {
     }
   };
 
-  const resetVoiceState = ({ discardActive = true } = {}) => {
+  const resetVoiceState = () => {
+    actionAfterStopRef.current = "discard";
     if (
-      discardActive &&
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
     ) {
-      discardRecordingRef.current = true;
       try {
         mediaRecorderRef.current.stop();
       } catch {
@@ -128,14 +125,14 @@ export default function App() {
       }
     }
     stopMediaStream();
+    chunksRef.current = [];
     setIsRecording(false);
     setRecordingSec(0);
     recordingSecRef.current = 0;
-    setVoiceDraft(null);
     setMicError("");
   };
 
-  // Double-offset ছাড়া শুধু keyboard height অনুযায়ী container height sync
+  // Double-offset ছাড়া শুধু keyboard height অনুযায়ী container height sync
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
@@ -172,7 +169,6 @@ export default function App() {
 
   useEffect(() => {
     try {
-      // Voice dataUrl বড় হতে পারে বলে sessionStorage-এ শুধু text message cache করি
       const cacheable = messages.filter((m) => m.type !== "audio");
       sessionStorage.setItem(CACHE_KEY, JSON.stringify(cacheable));
     } catch {
@@ -317,13 +313,12 @@ export default function App() {
     if (statusRef.current !== "connected" || isRecording) return;
     setMicError("");
     setShowEmojiPicker(false);
-    setVoiceDraft(null);
 
     if (
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === "undefined"
     ) {
-      setMicError("এই ব্রাউজারে ভয়েস রেকর্ডিং সাপোর্ট করছে না।");
+      setMicError("এই ব্রাউজারে ভয়েস রেকর্ডিং সাপোর্ট করছে না।");
       return;
     }
 
@@ -338,7 +333,7 @@ export default function App() {
 
       mediaRecorderRef.current = recorder;
       chunksRef.current = [];
-      discardRecordingRef.current = false;
+      actionAfterStopRef.current = "send";
       recordingSecRef.current = 0;
       setRecordingSec(0);
 
@@ -350,93 +345,90 @@ export default function App() {
 
       recorder.onstop = () => {
         const finalDuration = Math.max(1, recordingSecRef.current);
-        const shouldDiscard = discardRecordingRef.current;
-        const blob = new Blob(chunksRef.current, {
-          type: recorder.mimeType || mimeType || "audio/webm",
-        });
+        const action = actionAfterStopRef.current;
+        const blobType = recorder.mimeType || mimeType || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: blobType });
 
         stopMediaStream();
+        chunksRef.current = [];
         setIsRecording(false);
+        setRecordingSec(0);
+        recordingSecRef.current = 0;
 
-        if (shouldDiscard || blob.size === 0) {
-          chunksRef.current = [];
+        if (
+          action !== "send" ||
+          blob.size === 0 ||
+          statusRef.current !== "connected"
+        ) {
           return;
         }
 
         const reader = new FileReader();
         reader.onloadend = () => {
-          if (typeof reader.result === "string") {
-            setVoiceDraft({
-              audioUrl: reader.result,
-              mimeType: blob.type,
-              duration: finalDuration,
-            });
+          const socket = socketRef.current;
+          if (
+            typeof reader.result !== "string" ||
+            !socket ||
+            statusRef.current !== "connected"
+          ) {
+            return;
           }
+
+          const msg = {
+            type: "audio",
+            audioUrl: reader.result,
+            duration: finalDuration,
+            sender: "me",
+            timestamp: Date.now(),
+          };
+
+          emitStopTyping();
+          socket.emit("send_message", msg);
+          setMessages((prev) => [...prev, msg]);
         };
         reader.readAsDataURL(blob);
       };
 
-      recorder.start();
+      recorder.start(200);
       setIsRecording(true);
 
       recordTimerRef.current = setInterval(() => {
         recordingSecRef.current += 1;
         setRecordingSec(recordingSecRef.current);
         if (recordingSecRef.current >= MAX_VOICE_SECONDS) {
-          stopRecording();
+          stopAndSendRecording();
         }
       }, 1000);
     } catch {
       stopMediaStream();
       setIsRecording(false);
-      setMicError("মাইক্রোফোন পারমিশন পাওয়া যায়নি।");
+      setMicError("মাইক্রোফোন পারমিশন পাওয়া যায়নি।");
     }
   };
 
-  const stopRecording = () => {
+  const stopAndSendRecording = () => {
     if (
       !mediaRecorderRef.current ||
       mediaRecorderRef.current.state === "inactive"
     )
       return;
-    discardRecordingRef.current = false;
+    actionAfterStopRef.current = "send";
     mediaRecorderRef.current.stop();
   };
 
   const cancelRecording = () => {
-    resetVoiceState({ discardActive: true });
-  };
-
-  const handleSendVoice = () => {
-    const socket = socketRef.current;
-    if (!voiceDraft || statusRef.current !== "connected" || !socket) return;
-
-    const msg = {
-      type: "audio",
-      audioUrl: voiceDraft.audioUrl,
-      duration: voiceDraft.duration,
-      sender: "me",
-      timestamp: Date.now(),
-    };
-
-    emitStopTyping();
-    socket.emit("send_message", msg);
-    setMessages((prev) => [...prev, msg]);
-    setVoiceDraft(null);
-    setRecordingSec(0);
-    recordingSecRef.current = 0;
-    keepKeyboardOpen();
+    resetVoiceState();
   };
 
   const handleSend = (e) => {
     e.preventDefault();
-    const socket = socketRef.current;
-    if (statusRef.current !== "connected" || !socket) return;
-
-    if (!input.trim()) {
-      if (voiceDraft) handleSendVoice();
+    if (isRecording) {
+      stopAndSendRecording();
       return;
     }
+
+    const socket = socketRef.current;
+    if (!input.trim() || statusRef.current !== "connected" || !socket) return;
 
     const msg = {
       type: "text",
@@ -614,7 +606,7 @@ export default function App() {
                           className="w-full h-9"
                         />
                         <div className="text-[11px] opacity-80 flex items-center justify-between">
-                          <span>ভয়েস নোট</span>
+                          <span>ভয়েস নোট</span>
                           <span>{formatDuration(msg.duration)}</span>
                         </div>
                       </div>
@@ -648,7 +640,7 @@ export default function App() {
           )}
         </main>
 
-        {/* Emoji Popover + Voice Draft/Recording Bar + Input */}
+        {/* Emoji Popover + Input / Live Voice Bar */}
         <div className="relative p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 bg-zinc-900/95 border-t border-zinc-800/90 shrink-0 space-y-2.5">
           {micError && (
             <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
@@ -656,69 +648,7 @@ export default function App() {
             </div>
           )}
 
-          {isRecording && status === "connected" && (
-            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30">
-              <div className="flex items-center gap-2 text-xs sm:text-sm text-rose-300 font-medium">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
-                <span>রেকর্ডিং চলছে • {formatDuration(recordingSec)}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={cancelRecording}
-                  className="p-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg transition cursor-pointer"
-                  title="বাতিল"
-                >
-                  <Trash2 size={15} />
-                </button>
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={stopRecording}
-                  className="flex items-center gap-1 px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium rounded-lg transition cursor-pointer"
-                  title="রেকর্ডিং শেষ"
-                >
-                  <Square size={13} />
-                  থামো
-                </button>
-              </div>
-            </div>
-          )}
-
-          {voiceDraft && !isRecording && status === "connected" && (
-            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-950 border border-indigo-500/30">
-              <audio
-                src={voiceDraft.audioUrl}
-                controls
-                className="flex-1 min-w-0 h-8"
-              />
-              <span className="text-xs text-zinc-400 shrink-0">
-                {formatDuration(voiceDraft.duration)}
-              </span>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={cancelRecording}
-                className="p-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg transition cursor-pointer shrink-0"
-                title="বাদ দাও"
-              >
-                <Trash2 size={15} />
-              </button>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={handleSendVoice}
-                className="flex items-center gap-1 px-3 py-2 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold rounded-lg transition cursor-pointer shrink-0"
-                title="ভয়েস পাঠাও"
-              >
-                <Send size={14} />
-                ভয়েস
-              </button>
-            </div>
-          )}
-
-          {showEmojiPicker && status === "connected" && (
+          {showEmojiPicker && !isRecording && status === "connected" && (
             <div className="p-2.5 sm:p-3 bg-zinc-950 border border-indigo-500/25 rounded-xl grid grid-cols-6 sm:grid-cols-8 gap-1 sm:gap-1.5 shadow-xl max-h-44 overflow-y-auto">
               {EMOJIS.map((emoji) => (
                 <button
@@ -738,69 +668,95 @@ export default function App() {
             onSubmit={handleSend}
             className="flex items-center gap-1.5 sm:gap-2"
           >
-            <button
-              type="button"
-              disabled={status !== "connected"}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                setShowEmojiPicker((prev) => !prev);
-                keepKeyboardOpen();
-              }}
-              className="p-2.5 sm:p-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-amber-300 rounded-xl transition cursor-pointer shrink-0"
-              title="ইমোজি"
-            >
-              <Smile size={18} />
-            </button>
+            {isRecording ? (
+              <>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={cancelRecording}
+                  className="p-2.5 sm:p-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl transition cursor-pointer shrink-0"
+                  title="বাতিল"
+                >
+                  <Trash2 size={18} />
+                </button>
 
-            <button
-              type="button"
-              disabled={status !== "connected" || Boolean(voiceDraft)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={isRecording ? stopRecording : startRecording}
-              className={`p-2.5 sm:p-3 rounded-xl transition cursor-pointer shrink-0 disabled:opacity-40 ${
-                isRecording
-                  ? "bg-rose-600 hover:bg-rose-500 text-white"
-                  : "bg-zinc-800 hover:bg-zinc-700 text-cyan-300"
-              }`}
-              title={isRecording ? "রেকর্ডিং থামাও" : "ভয়েস রেকর্ড"}
-            >
-              {isRecording ? <Square size={18} /> : <Mic size={18} />}
-            </button>
+                <div className="flex-1 min-w-0 flex items-center justify-between gap-2 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm text-rose-300 font-medium truncate">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                    <span>রেকর্ডিং হচ্ছে...</span>
+                  </div>
+                  <span className="text-xs sm:text-sm font-mono text-rose-200 shrink-0">
+                    {formatDuration(recordingSec)}
+                  </span>
+                </div>
 
-            <input
-              ref={inputRef}
-              type="text"
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="send"
-              value={input}
-              onChange={handleInputChange}
-              onFocus={handleInputFocus}
-              disabled={status !== "connected" || isRecording}
-              placeholder={
-                status === "connected"
-                  ? isRecording
-                    ? "ভয়েস রেকর্ড হচ্ছে..."
-                    : "চাপাবাজি বা মনের কথা লেখো..."
-                  : "আগে কাউকে জুটিয়ে নাও..."
-              }
-              className="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 focus:border-cyan-500/70 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-base sm:text-sm outline-none disabled:opacity-50 placeholder:text-zinc-500"
-            />
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={stopAndSendRecording}
+                  title="ভয়েস পাঠাও"
+                  className="p-2.5 sm:p-3 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl transition cursor-pointer shrink-0"
+                >
+                  <Send size={18} />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={status !== "connected"}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setShowEmojiPicker((prev) => !prev);
+                    keepKeyboardOpen();
+                  }}
+                  className="p-2.5 sm:p-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-amber-300 rounded-xl transition cursor-pointer shrink-0"
+                  title="ইমোজি"
+                >
+                  <Smile size={18} />
+                </button>
 
-            <button
-              type="submit"
-              disabled={
-                status !== "connected" ||
-                isRecording ||
-                (!input.trim() && !voiceDraft)
-              }
-              onMouseDown={(e) => e.preventDefault()}
-              title="পাঠাও"
-              className="p-2.5 sm:p-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-zinc-800 disabled:text-zinc-600 text-white rounded-xl transition cursor-pointer shrink-0"
-            >
-              <Send size={18} />
-            </button>
+                <button
+                  type="button"
+                  disabled={status !== "connected"}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={startRecording}
+                  className="p-2.5 sm:p-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-cyan-300 rounded-xl transition cursor-pointer shrink-0"
+                  title="ভয়েস রেকর্ড"
+                >
+                  <Mic size={18} />
+                </button>
+
+                <input
+                  ref={inputRef}
+                  type="text"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="send"
+                  value={input}
+                  onChange={handleInputChange}
+                  onFocus={handleInputFocus}
+                  disabled={status !== "connected"}
+                  placeholder={
+                    status === "connected"
+                      ? "চাপাবাজি বা মনের কথা লেখো..."
+                      : "আগে কাউকে জুটিয়ে নাও..."
+                  }
+                  className="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 focus:border-cyan-500/70 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-base sm:text-sm outline-none disabled:opacity-50 placeholder:text-zinc-500"
+                />
+
+                <button
+                  type="submit"
+                  disabled={status !== "connected" || !input.trim()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  title="পাঠাও"
+                  className="p-2.5 sm:p-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-zinc-800 disabled:text-zinc-600 text-white rounded-xl transition cursor-pointer shrink-0"
+                >
+                  <Send size={18} />
+                </button>
+              </>
+            )}
           </form>
         </div>
       </div>

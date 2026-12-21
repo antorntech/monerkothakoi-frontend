@@ -46,7 +46,7 @@ export default function App() {
   const [partnerTyping, setPartnerTyping] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [input, setInput] = useState("");
-  const [viewportStyle, setViewportStyle] = useState(null);
+  const [mobileHeight, setMobileHeight] = useState(null);
   const [messages, setMessages] = useState(() => {
     try {
       const cached = sessionStorage.getItem(CACHE_KEY);
@@ -67,22 +67,24 @@ export default function App() {
     statusRef.current = status;
   }, [status]);
 
-  // Mobile virtual keyboard-এর সাথে viewport height & offset sync
+  // Double-offset ছাড়া শুধু keyboard height অনুযায়ী container height sync
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
 
-    const updateViewport = () => {
-      const isMobile = window.innerWidth < 640;
-      if (!isMobile) {
-        setViewportStyle(null);
+    const syncHeight = () => {
+      if (window.innerWidth >= 640) {
+        setMobileHeight(null);
         return;
       }
 
-      setViewportStyle({
-        height: `${Math.round(vv.height)}px`,
-        transform: `translate3d(0, ${Math.round(vv.offsetTop)}px, 0)`,
-      });
+      // Keyboard open অবস্থায় visualViewport.height layout height-এর চেয়ে ছোট হলে sync করি
+      const heightDiff = window.innerHeight - vv.height;
+      if (heightDiff > 120) {
+        setMobileHeight(`${Math.round(vv.height)}px`);
+      } else {
+        setMobileHeight(null);
+      }
 
       requestAnimationFrame(() => {
         if (mainRef.current) {
@@ -91,15 +93,13 @@ export default function App() {
       });
     };
 
-    updateViewport();
-    vv.addEventListener("resize", updateViewport);
-    vv.addEventListener("scroll", updateViewport);
-    window.addEventListener("resize", updateViewport);
+    syncHeight();
+    vv.addEventListener("resize", syncHeight);
+    window.addEventListener("resize", syncHeight);
 
     return () => {
-      vv.removeEventListener("resize", updateViewport);
-      vv.removeEventListener("scroll", updateViewport);
-      window.removeEventListener("resize", updateViewport);
+      vv.removeEventListener("resize", syncHeight);
+      window.removeEventListener("resize", syncHeight);
     };
   }, []);
 
@@ -190,7 +190,7 @@ export default function App() {
       if (mainRef.current) {
         mainRef.current.scrollTop = mainRef.current.scrollHeight;
       }
-    }, 180);
+    }, 150);
   };
 
   const handleAddEmoji = (emoji) => {
@@ -260,10 +260,10 @@ export default function App() {
           : "সঙ্গী হাওয়া হয়ে গেছে!";
 
   return (
-    <div className="fixed inset-0 sm:relative sm:inset-auto sm:min-h-[100dvh] bg-gradient-to-br from-zinc-950 via-[#0d1020] to-zinc-950 text-zinc-100 flex flex-col items-center justify-center p-0 sm:p-4 overflow-hidden overscroll-none">
+    <div className="h-[100dvh] w-full bg-gradient-to-br from-zinc-950 via-[#0d1020] to-zinc-950 text-zinc-100 flex flex-col items-center justify-start sm:justify-center p-0 sm:p-4 overflow-hidden">
       <div
-        style={viewportStyle || undefined}
-        className="w-full max-w-2xl bg-zinc-900/95 backdrop-blur-xl border-0 sm:border border-indigo-500/20 rounded-none sm:rounded-2xl shadow-2xl shadow-indigo-950/40 overflow-hidden flex flex-col h-[100dvh] sm:h-[86vh] will-change-transform"
+        style={mobileHeight ? { height: mobileHeight } : undefined}
+        className="w-full max-w-2xl bg-zinc-900/95 backdrop-blur-xl border-0 sm:border border-indigo-500/20 rounded-none sm:rounded-2xl shadow-2xl shadow-indigo-950/40 overflow-hidden flex flex-col h-full sm:h-[86vh]"
       >
         {/* Header + Live Online User Counter */}
         <header className="px-3.5 py-3 sm:px-5 sm:py-4 bg-zinc-900/95 border-b border-zinc-800/90 flex flex-col gap-2.5 sm:gap-3 shrink-0">
@@ -462,6 +462,9 @@ export default function App() {
             <input
               ref={inputRef}
               type="text"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
               value={input}
               onChange={handleInputChange}
               onFocus={handleInputFocus}

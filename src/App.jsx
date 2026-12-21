@@ -658,7 +658,7 @@ export default function App() {
                   <div className="bg-rose-950/60 border border-rose-500/35 px-4 py-2.5 rounded-2xl rounded-bl-sm flex items-center gap-2 text-xs text-rose-200">
                     <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
                     <Mic size={14} className="text-rose-400" />
-                    <span>ভয়েস রেকর্ড হচ্ছে...</span>
+                    <span>ভয়েস পাঠাচ্ছে...</span>
                   </div>
                 </div>
               )}

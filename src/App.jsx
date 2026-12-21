@@ -41,31 +41,86 @@ const EMOJIS = [
 ];
 
 export default function App() {
-  const [socket, setSocket] = useState(null);
   const [status, setStatus] = useState("idle"); // idle | waiting | connected | disconnected
   const [onlineCount, setOnlineCount] = useState(0);
   const [partnerTyping, setPartnerTyping] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [input, setInput] = useState("");
+  const [viewportStyle, setViewportStyle] = useState(null);
   const [messages, setMessages] = useState(() => {
-    const cached = sessionStorage.getItem(CACHE_KEY);
-    return cached ? JSON.parse(cached) : [];
+    try {
+      const cached = sessionStorage.getItem(CACHE_KEY);
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
   });
 
+  const socketRef = useRef(null);
+  const mainRef = useRef(null);
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const inputRef = useRef(null);
+  const statusRef = useRef(status);
 
   useEffect(() => {
-    sessionStorage.setItem(CACHE_KEY, JSON.stringify(messages));
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    statusRef.current = status;
+  }, [status]);
+
+  // Mobile virtual keyboard-এর সাথে viewport height & offset sync
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const updateViewport = () => {
+      const isMobile = window.innerWidth < 640;
+      if (!isMobile) {
+        setViewportStyle(null);
+        return;
+      }
+
+      setViewportStyle({
+        height: `${Math.round(vv.height)}px`,
+        transform: `translate3d(0, ${Math.round(vv.offsetTop)}px, 0)`,
+      });
+
+      requestAnimationFrame(() => {
+        if (mainRef.current) {
+          mainRef.current.scrollTop = mainRef.current.scrollHeight;
+        }
+      });
+    };
+
+    updateViewport();
+    vv.addEventListener("resize", updateViewport);
+    vv.addEventListener("scroll", updateViewport);
+    window.addEventListener("resize", updateViewport);
+
+    return () => {
+      vv.removeEventListener("resize", updateViewport);
+      vv.removeEventListener("scroll", updateViewport);
+      window.removeEventListener("resize", updateViewport);
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(CACHE_KEY, JSON.stringify(messages));
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    messagesEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "end",
+    });
   }, [messages, partnerTyping]);
 
   useEffect(() => {
     const newSocket = io(SOCKET_URL, {
       transports: ["websocket", "polling"],
     });
-    setSocket(newSocket);
+    socketRef.current = newSocket;
 
     newSocket.on("online_count", (count) => {
       setOnlineCount(count);
@@ -106,43 +161,54 @@ export default function App() {
     return () => {
       clearTimeout(typingTimeoutRef.current);
       newSocket.close();
+      socketRef.current = null;
       sessionStorage.removeItem(CACHE_KEY);
     };
   }, []);
 
   const emitStopTyping = () => {
     clearTimeout(typingTimeoutRef.current);
-    socket?.emit("stop_typing");
+    socketRef.current?.emit("stop_typing");
   };
 
   const handleInputChange = (e) => {
     const value = e.target.value;
     setInput(value);
 
-    if (status !== "connected" || !socket) return;
+    if (statusRef.current !== "connected" || !socketRef.current) return;
 
-    socket.emit("typing");
+    socketRef.current.emit("typing");
     clearTimeout(typingTimeoutRef.current);
     typingTimeoutRef.current = setTimeout(() => {
-      socket.emit("stop_typing");
+      socketRef.current?.emit("stop_typing");
     }, 1200);
   };
 
+  const handleInputFocus = () => {
+    setShowEmojiPicker(false);
+    setTimeout(() => {
+      if (mainRef.current) {
+        mainRef.current.scrollTop = mainRef.current.scrollHeight;
+      }
+    }, 180);
+  };
+
   const handleAddEmoji = (emoji) => {
-    if (status !== "connected") return;
+    if (statusRef.current !== "connected") return;
     setInput((prev) => prev + emoji);
     inputRef.current?.focus();
 
-    if (socket) {
-      socket.emit("typing");
+    if (socketRef.current) {
+      socketRef.current.emit("typing");
       clearTimeout(typingTimeoutRef.current);
       typingTimeoutRef.current = setTimeout(() => {
-        socket.emit("stop_typing");
+        socketRef.current?.emit("stop_typing");
       }, 1200);
     }
   };
 
   const handleFindPartner = () => {
+    const socket = socketRef.current;
     if (!socket) return;
     emitStopTyping();
     setPartnerTyping(false);
@@ -153,6 +219,7 @@ export default function App() {
   };
 
   const handleLeave = () => {
+    const socket = socketRef.current;
     if (!socket) return;
     emitStopTyping();
     socket.emit("skip_partner");
@@ -165,7 +232,8 @@ export default function App() {
 
   const handleSend = (e) => {
     e.preventDefault();
-    if (!input.trim() || status !== "connected" || !socket) return;
+    const socket = socketRef.current;
+    if (!input.trim() || statusRef.current !== "connected" || !socket) return;
 
     const msg = {
       text: input.trim(),
@@ -192,8 +260,11 @@ export default function App() {
           : "সঙ্গী হাওয়া হয়ে গেছে!";
 
   return (
-    <div className="min-h-[100dvh] bg-gradient-to-br from-zinc-950 via-[#0d1020] to-zinc-950 text-zinc-100 flex flex-col items-center justify-center p-0 sm:p-4 overflow-x-hidden">
-      <div className="w-full max-w-2xl bg-zinc-900/95 backdrop-blur-xl border-0 sm:border border-indigo-500/20 rounded-none sm:rounded-2xl shadow-2xl shadow-indigo-950/40 overflow-hidden flex flex-col h-[100dvh] sm:h-[86vh]">
+    <div className="fixed inset-0 sm:relative sm:inset-auto sm:min-h-[100dvh] bg-gradient-to-br from-zinc-950 via-[#0d1020] to-zinc-950 text-zinc-100 flex flex-col items-center justify-center p-0 sm:p-4 overflow-hidden overscroll-none">
+      <div
+        style={viewportStyle || undefined}
+        className="w-full max-w-2xl bg-zinc-900/95 backdrop-blur-xl border-0 sm:border border-indigo-500/20 rounded-none sm:rounded-2xl shadow-2xl shadow-indigo-950/40 overflow-hidden flex flex-col h-[100dvh] sm:h-[86vh] will-change-transform"
+      >
         {/* Header + Live Online User Counter */}
         <header className="px-3.5 py-3 sm:px-5 sm:py-4 bg-zinc-900/95 border-b border-zinc-800/90 flex flex-col gap-2.5 sm:gap-3 shrink-0">
           <div className="flex items-center justify-between gap-2 min-w-0">
@@ -271,7 +342,10 @@ export default function App() {
         </header>
 
         {/* Chat Area */}
-        <main className="flex-1 overflow-y-auto px-3.5 py-4 sm:p-5 space-y-3 bg-[#0b0d17]/60">
+        <main
+          ref={mainRef}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 py-4 sm:p-5 space-y-3 bg-[#0b0d17]/60"
+        >
           {status === "idle" && (
             <div className="h-full flex flex-col items-center justify-center text-center gap-4 px-2">
               <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
@@ -355,7 +429,7 @@ export default function App() {
         </main>
 
         {/* Emoji Popover + Input */}
-        <div className="relative p-3 sm:p-4 bg-zinc-900/95 border-t border-zinc-800/90 shrink-0">
+        <div className="relative p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 bg-zinc-900/95 border-t border-zinc-800/90 shrink-0">
           {showEmojiPicker && status === "connected" && (
             <div className="mb-2.5 sm:mb-3 p-2.5 sm:p-3 bg-zinc-950 border border-indigo-500/25 rounded-xl grid grid-cols-6 sm:grid-cols-8 gap-1 sm:gap-1.5 shadow-xl max-h-44 overflow-y-auto">
               {EMOJIS.map((emoji) => (
@@ -390,13 +464,14 @@ export default function App() {
               type="text"
               value={input}
               onChange={handleInputChange}
+              onFocus={handleInputFocus}
               disabled={status !== "connected"}
               placeholder={
                 status === "connected"
                   ? "চাপাবাজি বা মনের কথা লেখো..."
                   : "আগে কাউকে জুটিয়ে নাও..."
               }
-              className="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 focus:border-cyan-500/70 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm outline-none disabled:opacity-50 placeholder:text-zinc-500"
+              className="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 focus:border-cyan-500/70 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-base sm:text-sm outline-none disabled:opacity-50 placeholder:text-zinc-500"
             />
 
             <button

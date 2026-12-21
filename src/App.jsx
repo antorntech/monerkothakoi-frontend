@@ -16,6 +16,23 @@ const SOCKET_URL = import.meta.env.VITE_SOCKET_URL;
 const CACHE_KEY = "monerkothakoi_messages";
 const MAX_VOICE_SECONDS = 60;
 
+// WhatsApp-এর মতো subtle chat wallpaper (চাইলে '/chat-bg.webp' বা যেকোনো URL দিতে পারো)
+const CHAT_BG_SVG = encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" fill="none">
+    <circle cx="28" cy="32" r="14" stroke="#818cf8" stroke-width="1.2" stroke-dasharray="3 3"/>
+    <path d="M142 26c9 0 16 6 16 14 0 4-2 8-5 10l2 9-9-3c-2 1-4 1-6 1-9 0-16-6-16-14s7-17 22-17z" stroke="#22d3ee" stroke-width="1.2"/>
+    <path d="M44 128l8-14 8 14-8 6-8-6z" stroke="#a5b4fc" stroke-width="1.2"/>
+    <circle cx="132" cy="126" r="16" stroke="#6366f1" stroke-width="1.1"/>
+    <circle cx="127" cy="123" r="1.8" fill="#67e8f9"/>
+    <circle cx="137" cy="123" r="1.8" fill="#67e8f9"/>
+    <path d="M126 131c2.5 3 9.5 3 12 0" stroke="#67e8f9" stroke-width="1.2" stroke-linecap="round"/>
+    <circle cx="92" cy="76" r="2.2" fill="#818cf8"/>
+    <circle cx="158" cy="86" r="2" fill="#22d3ee"/>
+    <circle cx="24" cy="88" r="1.8" fill="#a5b4fc"/>
+  </svg>`,
+);
+const CHAT_BG_IMAGE = `url("/bg.jpg")`;
+
 const EMOJIS = [
   "😂",
   "🤣",
@@ -499,7 +516,7 @@ export default function App() {
         className="w-full max-w-2xl bg-zinc-900/95 backdrop-blur-xl border-0 sm:border border-indigo-500/20 rounded-none sm:rounded-2xl shadow-2xl shadow-indigo-950/40 overflow-hidden flex flex-col h-full sm:h-[86vh]"
       >
         {/* Header + Live Online User Counter */}
-        <header className="px-3.5 py-3 sm:px-5 sm:py-4 bg-zinc-900/95 border-b border-zinc-800/90 flex flex-col gap-2.5 sm:gap-3 shrink-0">
+        <header className="px-3.5 py-3 sm:px-5 sm:py-4 bg-zinc-900/95 border-b border-zinc-800/90 flex flex-col gap-2.5 sm:gap-3 shrink-0 z-10">
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="p-2 bg-indigo-500/15 text-cyan-400 border border-indigo-500/25 rounded-xl shrink-0">
@@ -574,120 +591,136 @@ export default function App() {
           </div>
         </header>
 
-        {/* Chat Area */}
+        {/* Chat Area with WhatsApp-style Low-Opacity Background */}
         <main
           ref={mainRef}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 py-4 sm:p-5 space-y-3 bg-[#0b0d17]/60"
+          className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 py-4 sm:p-5 bg-[#0b0d17]"
         >
-          {status === "idle" && (
-            <div className="h-full flex flex-col items-center justify-center text-center gap-4 px-2">
-              <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
-                <MessageSquare
-                  size={40}
-                  className="text-indigo-400 sm:w-11 sm:h-11"
-                />
+          {/* Fixed wallpaper layer (scroll করলে নড়ে না, content-কে ধাক্কা দেয় না) */}
+          <div
+            aria-hidden="true"
+            style={{
+              backgroundImage: CHAT_BG_IMAGE,
+              backgroundRepeat: "no-repeat",
+              backgroundSize: "cover",
+              backgroundAttachment: "local",
+            }}
+            className="absolute inset-0 opacity-[0.14] blur-[2px] grayscale pointer-events-none select-none"
+          />
+
+          <div className="relative z-10 min-h-full flex flex-col space-y-3">
+            {status === "idle" && (
+              <div className="my-auto flex flex-col items-center justify-center text-center gap-4 px-2 py-8">
+                <div className="p-4 rounded-2xl bg-indigo-500/15 border border-indigo-500/25 backdrop-blur-sm">
+                  <MessageSquare
+                    size={40}
+                    className="text-indigo-400 sm:w-11 sm:h-11"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <h2 className="text-lg sm:text-xl font-semibold text-white">
+                    মনের কথা খুলে বলো!
+                  </h2>
+                  <p className="text-xs sm:text-sm text-zinc-400 max-w-sm">
+                    ডেটাবেজ-এর বালাই নাই, ট্যাব কাটলেই সব চ্যাট রাম-এ উধাও।
+                  </p>
+                </div>
+                <button
+                  onClick={handleFindPartner}
+                  className="mt-2 px-6 py-2.5 sm:px-7 sm:py-3 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-sm sm:text-base font-semibold rounded-xl shadow-lg shadow-indigo-600/25 transition cursor-pointer"
+                >
+                  আড্ডা শুরু হোক
+                </button>
               </div>
-              <div className="space-y-1">
-                <h2 className="text-lg sm:text-xl font-semibold text-white">
-                  মনের কথা কই — কোনো সাক্ষী নাই!
-                </h2>
-                <p className="text-xs sm:text-sm text-zinc-400 max-w-sm">
-                  ডেটাবেজ-এর বালাই নাই, ট্যাব কাটলেই সব চ্যাট রাম-এ উধাও।
+            )}
+
+            {status === "waiting" && (
+              <div className="my-auto flex flex-col items-center justify-center text-center gap-3 px-4 py-8">
+                <div className="w-10 h-10 border-4 border-indigo-500/30 border-t-cyan-400 rounded-full animate-spin" />
+                <p className="text-sm sm:text-base text-zinc-300 font-medium">
+                  চায়ের কাপে চুমুক দাও, কাউকে ধরে আনছি...
                 </p>
               </div>
-              <button
-                onClick={handleFindPartner}
-                className="mt-2 px-6 py-2.5 sm:px-7 sm:py-3 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-sm sm:text-base font-semibold rounded-xl shadow-lg shadow-indigo-600/25 transition cursor-pointer"
-              >
-                আড্ডা শুরু হোক
-              </button>
-            </div>
-          )}
+            )}
 
-          {status === "waiting" && (
-            <div className="h-full flex flex-col items-center justify-center text-center gap-3 px-4">
-              <div className="w-10 h-10 border-4 border-indigo-500/30 border-t-cyan-400 rounded-full animate-spin" />
-              <p className="text-sm sm:text-base text-zinc-300 font-medium">
-                চায়ের কাপে চুমুক দাও, কাউকে ধরে আনছি...
-              </p>
-            </div>
-          )}
+            {(status === "connected" || status === "disconnected") && (
+              <>
+                {messages.length === 0 && status === "connected" && (
+                  <div className="text-center text-xs sm:text-sm text-zinc-400 my-10">
+                    কানেকশন পাক্কা! এবার কথা বলা শুরু করো।
+                  </div>
+                )}
 
-          {(status === "connected" || status === "disconnected") && (
-            <>
-              {messages.length === 0 && status === "connected" && (
-                <div className="text-center text-xs sm:text-sm text-zinc-500 my-10">
-                  কানেকশন পাক্কা! এবার মনের ঝাঁপি খোলো।
-                </div>
-              )}
-
-              {messages.map((msg, idx) => (
-                <div
-                  key={idx}
-                  className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"}`}
-                >
+                {messages.map((msg, idx) => (
                   <div
-                    className={`max-w-[85%] sm:max-w-[75%] px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl text-sm leading-relaxed break-words shadow-sm ${
-                      msg.sender === "me"
-                        ? "bg-gradient-to-r from-indigo-600 to-indigo-500 text-white rounded-br-sm"
-                        : "bg-zinc-800/90 border border-zinc-700/60 text-zinc-100 rounded-bl-sm"
-                    }`}
+                    key={idx}
+                    className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"}`}
                   >
-                    {msg.type === "audio" ? (
-                      <div className="space-y-1.5 min-w-[190px] sm:min-w-[230px]">
-                        <audio
-                          src={msg.audioUrl}
-                          controls
-                          preload="metadata"
-                          className="w-full h-9"
-                        />
-                        <div className="text-[11px] opacity-80 flex items-center justify-between">
-                          <span>ভয়েস নোট</span>
-                          <span>{formatDuration(msg.duration)}</span>
+                    <div
+                      className={`max-w-[85%] sm:max-w-[75%] px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl text-sm leading-relaxed break-words shadow-sm ${
+                        msg.sender === "me"
+                          ? "bg-gradient-to-r from-indigo-600 to-indigo-500 text-white rounded-br-sm"
+                          : "bg-zinc-800/95 border border-zinc-700/70 text-zinc-100 rounded-bl-sm backdrop-blur-sm"
+                      }`}
+                    >
+                      {msg.type === "audio" ? (
+                        <div className="space-y-1.5 min-w-[190px] sm:min-w-[230px]">
+                          <audio
+                            src={msg.audioUrl}
+                            controls
+                            preload="metadata"
+                            className="w-full h-9"
+                          />
+                          <div className="text-[11px] opacity-80 flex items-center justify-between">
+                            <span>ভয়েস নোট</span>
+                            <span>{formatDuration(msg.duration)}</span>
+                          </div>
                         </div>
+                      ) : (
+                        msg.text
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+                {partnerRecording && status === "connected" && (
+                  <div className="flex justify-start">
+                    <div className="bg-rose-950/75 border border-rose-500/35 px-4 py-2.5 rounded-2xl rounded-bl-sm flex items-center gap-2 text-xs text-rose-200 backdrop-blur-sm">
+                      <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
+                      <Mic size={14} className="text-rose-400" />
+                      <span>ভয়েস পাঠাচ্ছে...</span>
+                    </div>
+                  </div>
+                )}
+
+                {partnerTyping &&
+                  !partnerRecording &&
+                  status === "connected" && (
+                    <div className="flex justify-start">
+                      <div className="bg-zinc-800/95 border border-indigo-500/25 px-4 py-3 rounded-2xl rounded-bl-sm flex items-center gap-1.5 backdrop-blur-sm">
+                        <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:-0.2s]" />
+                        <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:-0.1s]" />
+                        <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" />
                       </div>
-                    ) : (
-                      msg.text
-                    )}
-                  </div>
-                </div>
-              ))}
+                    </div>
+                  )}
 
-              {partnerRecording && status === "connected" && (
-                <div className="flex justify-start">
-                  <div className="bg-rose-950/60 border border-rose-500/35 px-4 py-2.5 rounded-2xl rounded-bl-sm flex items-center gap-2 text-xs text-rose-200">
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-                    <Mic size={14} className="text-rose-400" />
-                    <span>ভয়েস পাঠাচ্ছে...</span>
+                {status === "disconnected" && (
+                  <div className="text-center py-3">
+                    <span className="inline-block px-3.5 py-1.5 bg-zinc-800/95 border border-zinc-700/60 text-zinc-400 text-xs rounded-full backdrop-blur-sm">
+                      অচেনা মানুষটা পালিয়ে গেছে। নতুন কারও জন্য
+                      &ldquo;পরেরজন&rdquo; চাপো।
+                    </span>
                   </div>
-                </div>
-              )}
-
-              {partnerTyping && !partnerRecording && status === "connected" && (
-                <div className="flex justify-start">
-                  <div className="bg-zinc-800/90 border border-indigo-500/25 px-4 py-3 rounded-2xl rounded-bl-sm flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:-0.2s]" />
-                    <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:-0.1s]" />
-                    <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" />
-                  </div>
-                </div>
-              )}
-
-              {status === "disconnected" && (
-                <div className="text-center py-3">
-                  <span className="inline-block px-3.5 py-1.5 bg-zinc-800/90 border border-zinc-700/60 text-zinc-400 text-xs rounded-full">
-                    অচেনা মানুষটা পালিয়ে গেছে। নতুন কারও জন্য
-                    &ldquo;পরেরজন&rdquo; চাপো।
-                  </span>
-                </div>
-              )}
-              <div ref={messagesEndRef} />
-            </>
-          )}
+                )}
+                <div ref={messagesEndRef} />
+              </>
+            )}
+          </div>
         </main>
 
         {/* Emoji Popover + Input / Live Voice Bar */}
-        <div className="relative p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 bg-zinc-900/95 border-t border-zinc-800/90 shrink-0 space-y-2.5">
+        <div className="relative p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 bg-zinc-900/95 border-t border-zinc-800/90 shrink-0 space-y-2.5 z-10">
           {micError && (
             <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
               {micError}
@@ -786,8 +819,8 @@ export default function App() {
                   disabled={status !== "connected"}
                   placeholder={
                     status === "connected"
-                      ? "চাপাবাজি বা মনের কথা লেখো..."
-                      : "আগে কাউকে জুটিয়ে নাও..."
+                      ? "মনের কথা লেখো..."
+                      : "আগে কাউকে আসতে দাও..."
                   }
                   className="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 focus:border-cyan-500/70 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-base sm:text-sm outline-none disabled:opacity-50 placeholder:text-zinc-500"
                 />

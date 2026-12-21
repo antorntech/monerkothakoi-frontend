@@ -78,7 +78,6 @@ export default function App() {
         return;
       }
 
-      // Keyboard open অবস্থায় visualViewport.height layout height-এর চেয়ে ছোট হলে sync করি
       const heightDiff = window.innerHeight - vv.height;
       if (heightDiff > 120) {
         setMobileHeight(`${Math.round(vv.height)}px`);
@@ -196,7 +195,7 @@ export default function App() {
   const handleAddEmoji = (emoji) => {
     if (statusRef.current !== "connected") return;
     setInput((prev) => prev + emoji);
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
 
     if (socketRef.current) {
       socketRef.current.emit("typing");
@@ -230,6 +229,14 @@ export default function App() {
     sessionStorage.removeItem(CACHE_KEY);
   };
 
+  const keepKeyboardOpen = () => {
+    requestAnimationFrame(() => {
+      if (statusRef.current === "connected") {
+        inputRef.current?.focus({ preventScroll: true });
+      }
+    });
+  };
+
   const handleSend = (e) => {
     e.preventDefault();
     const socket = socketRef.current;
@@ -246,6 +253,7 @@ export default function App() {
     setMessages((prev) => [...prev, msg]);
     setInput("");
     setShowEmojiPicker(false);
+    keepKeyboardOpen();
   };
 
   const statusText =
@@ -436,6 +444,7 @@ export default function App() {
                 <button
                   key={emoji}
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleAddEmoji(emoji)}
                   className="h-9 flex items-center justify-center rounded-lg hover:bg-indigo-500/20 text-lg transition cursor-pointer"
                 >
@@ -452,7 +461,11 @@ export default function App() {
             <button
               type="button"
               disabled={status !== "connected"}
-              onClick={() => setShowEmojiPicker((prev) => !prev)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setShowEmojiPicker((prev) => !prev);
+                keepKeyboardOpen();
+              }}
               className="p-2.5 sm:p-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-amber-300 rounded-xl transition cursor-pointer shrink-0"
               title="ইমোজি"
             >
@@ -465,6 +478,7 @@ export default function App() {
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
+              enterKeyHint="send"
               value={input}
               onChange={handleInputChange}
               onFocus={handleInputFocus}
@@ -480,6 +494,7 @@ export default function App() {
             <button
               type="submit"
               disabled={status !== "connected" || !input.trim()}
+              onMouseDown={(e) => e.preventDefault()}
               title="পাঠাও"
               className="p-2.5 sm:p-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-zinc-800 disabled:text-zinc-600 text-white rounded-xl transition cursor-pointer shrink-0"
             >

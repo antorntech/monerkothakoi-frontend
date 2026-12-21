@@ -65,6 +65,7 @@ export default function App() {
   const [status, setStatus] = useState("idle"); // idle | waiting | connected | disconnected
   const [onlineCount, setOnlineCount] = useState(0);
   const [partnerTyping, setPartnerTyping] = useState(false);
+  const [partnerRecording, setPartnerRecording] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [input, setInput] = useState("");
   const [mobileHeight, setMobileHeight] = useState(null);
@@ -96,10 +97,21 @@ export default function App() {
   const recordTimerRef = useRef(null);
   const recordingSecRef = useRef(0);
   const actionAfterStopRef = useRef("discard"); // "send" | "discard"
+  const isRecordingRef = useRef(false);
 
   useEffect(() => {
     statusRef.current = status;
   }, [status]);
+
+  useEffect(() => {
+    isRecordingRef.current = isRecording;
+  }, [isRecording]);
+
+  const emitStopVoiceRecording = () => {
+    if (isRecordingRef.current) {
+      socketRef.current?.emit("stop_voice_recording");
+    }
+  };
 
   const stopMediaStream = () => {
     if (recordTimerRef.current) {
@@ -113,6 +125,7 @@ export default function App() {
   };
 
   const resetVoiceState = () => {
+    emitStopVoiceRecording();
     actionAfterStopRef.current = "discard";
     if (
       mediaRecorderRef.current &&
@@ -127,6 +140,7 @@ export default function App() {
     stopMediaStream();
     chunksRef.current = [];
     setIsRecording(false);
+    isRecordingRef.current = false;
     setRecordingSec(0);
     recordingSecRef.current = 0;
     setMicError("");
@@ -179,7 +193,7 @@ export default function App() {
       behavior: "smooth",
       block: "end",
     });
-  }, [messages, partnerTyping]);
+  }, [messages, partnerTyping, partnerRecording]);
 
   useEffect(() => {
     const newSocket = io(SOCKET_URL, {
@@ -194,12 +208,14 @@ export default function App() {
     newSocket.on("waiting", () => {
       setStatus("waiting");
       setPartnerTyping(false);
+      setPartnerRecording(false);
       resetVoiceState();
     });
 
     newSocket.on("matched", () => {
       setStatus("connected");
       setPartnerTyping(false);
+      setPartnerRecording(false);
       setShowEmojiPicker(false);
       setMessages([]);
       resetVoiceState();
@@ -214,14 +230,24 @@ export default function App() {
       setPartnerTyping(false);
     });
 
+    newSocket.on("partner_voice_recording", () => {
+      setPartnerRecording(true);
+    });
+
+    newSocket.on("partner_stop_voice_recording", () => {
+      setPartnerRecording(false);
+    });
+
     newSocket.on("receive_message", (msg) => {
       setPartnerTyping(false);
+      setPartnerRecording(false);
       setMessages((prev) => [...prev, msg]);
     });
 
     newSocket.on("partner_disconnected", () => {
       setStatus("disconnected");
       setPartnerTyping(false);
+      setPartnerRecording(false);
       setShowEmojiPicker(false);
       resetVoiceState();
     });
@@ -282,6 +308,7 @@ export default function App() {
     emitStopTyping();
     resetVoiceState();
     setPartnerTyping(false);
+    setPartnerRecording(false);
     setShowEmojiPicker(false);
     setMessages([]);
     sessionStorage.removeItem(CACHE_KEY);
@@ -296,6 +323,7 @@ export default function App() {
     socket.emit("skip_partner");
     setStatus("idle");
     setPartnerTyping(false);
+    setPartnerRecording(false);
     setShowEmojiPicker(false);
     setMessages([]);
     sessionStorage.removeItem(CACHE_KEY);
@@ -310,9 +338,10 @@ export default function App() {
   };
 
   const startRecording = async () => {
-    if (statusRef.current !== "connected" || isRecording) return;
+    if (statusRef.current !== "connected" || isRecordingRef.current) return;
     setMicError("");
     setShowEmojiPicker(false);
+    emitStopTyping();
 
     if (
       !navigator.mediaDevices?.getUserMedia ||
@@ -352,8 +381,10 @@ export default function App() {
         stopMediaStream();
         chunksRef.current = [];
         setIsRecording(false);
+        isRecordingRef.current = false;
         setRecordingSec(0);
         recordingSecRef.current = 0;
+        socketRef.current?.emit("stop_voice_recording");
 
         if (
           action !== "send" ||
@@ -382,7 +413,6 @@ export default function App() {
             timestamp: Date.now(),
           };
 
-          emitStopTyping();
           socket.emit("send_message", msg);
           setMessages((prev) => [...prev, msg]);
         };
@@ -391,6 +421,8 @@ export default function App() {
 
       recorder.start(200);
       setIsRecording(true);
+      isRecordingRef.current = true;
+      socketRef.current?.emit("voice_recording");
 
       recordTimerRef.current = setInterval(() => {
         recordingSecRef.current += 1;
@@ -402,6 +434,8 @@ export default function App() {
     } catch {
       stopMediaStream();
       setIsRecording(false);
+      isRecordingRef.current = false;
+      socketRef.current?.emit("stop_voice_recording");
       setMicError("মাইক্রোফোন পারমিশন পাওয়া যায়নি।");
     }
   };
@@ -422,7 +456,7 @@ export default function App() {
 
   const handleSend = (e) => {
     e.preventDefault();
-    if (isRecording) {
+    if (isRecordingRef.current) {
       stopAndSendRecording();
       return;
     }
@@ -451,9 +485,11 @@ export default function App() {
       : status === "waiting"
         ? "র‍্যান্ডম আড্ডাবাজ খুঁজছি..."
         : status === "connected"
-          ? partnerTyping
-            ? "ওপাশে কিবোর্ড গরম হচ্ছে..."
-            : "একজন অচেনা মানুষের সাথে যুক্ত হয়েছেন"
+          ? partnerRecording
+            ? "ওপাশে ভয়েস রেকর্ড হচ্ছে..."
+            : partnerTyping
+              ? "ওপাশে কিবোর্ড গরম হচ্ছে..."
+              : "একজন অচেনা মানুষের সাথে যুক্ত হয়েছেন"
           : "সঙ্গী হাওয়া হয়ে গেছে!";
 
   return (
@@ -617,7 +653,17 @@ export default function App() {
                 </div>
               ))}
 
-              {partnerTyping && status === "connected" && (
+              {partnerRecording && status === "connected" && (
+                <div className="flex justify-start">
+                  <div className="bg-rose-950/60 border border-rose-500/35 px-4 py-2.5 rounded-2xl rounded-bl-sm flex items-center gap-2 text-xs text-rose-200">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
+                    <Mic size={14} className="text-rose-400" />
+                    <span>ভয়েস রেকর্ড হচ্ছে...</span>
+                  </div>
+                </div>
+              )}
+
+              {partnerTyping && !partnerRecording && status === "connected" && (
                 <div className="flex justify-start">
                   <div className="bg-zinc-800/90 border border-indigo-500/25 px-4 py-3 rounded-2xl rounded-bl-sm flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:-0.2s]" />
